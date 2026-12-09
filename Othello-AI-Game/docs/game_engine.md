@@ -39,16 +39,19 @@ No function modifies a board passed to it. "Raises" means `ValueError`.
 
 `DIRECTIONS` is a tuple of the eight `(row_step, col_step)` pairs.
 
-| `GameManager` method | Returns | Behaviour |
-|---|---|---|
-| `GameManager()` | manager | new match, Black to move |
-| `play_move(move, player)` | snapshot | applies the move and any pass; raises if the game is over, wrong turn or illegal move, leaving the state unchanged |
-| `get_state()` | `GameState` | deep copy |
-| `get_valid_moves()` | `list[(row, col)]` | for the current player; `[]` after the end |
-| `get_score()` | `{BLACK: n, WHITE: m}` | current board |
-| `reset()` | `None` | new match; older snapshots are unaffected |
+| `GameManager` method | Parameters | Returns | Raises (`ValueError`) | Modifies match | Returned data safe to modify |
+|---|---|---|---|---|---|
+| `GameManager()` | none | manager, Black to move | never | creates a new match | n/a |
+| `play_move(move, player)` | `move: (row, col)`, `player: BLACK \| WHITE` | `GameState` snapshot | game over, not `player`'s turn, illegal or malformed move, invalid player | yes, only if it succeeds (a rejected call changes nothing) | yes (deep copy) |
+| `get_state()` | none | `GameState` snapshot | never | no | yes (deep copy) |
+| `get_valid_moves()` | none | `list[(row, col)]` for the current player, row-major; `[]` after the end | never | no | yes (new list) |
+| `get_score()` | none | `{BLACK: n, WHITE: m}` counted from the board | never | no | yes (new dict) |
+| `reset()` | none | `None` | never | yes: starts a new match | n/a (older snapshots are unaffected) |
 
 There is no `pass` method: passing is automatic and cannot be chosen.
+The engine does not know who (human or AI) controls a colour, and it does not
+store which colour belongs to "Player 1". It accepts `play_move(move, player)`
+from any source, as long as `player` is the colour whose turn it is.
 
 `GameState` fields: `board`, `current_player`, `last_move`, `move_number`,
 `move_history`, `pass_history`, `game_over`, `winner`. Scores are not stored.
@@ -56,6 +59,55 @@ There is no `pass` method: passing is automatic and cannot be chosen.
   "flipped_count"}`
 - `pass_history` entry: `{"event": "PASS", "player", "move_number"}`, where
   `player` is who passed and `move_number` is the move that caused it.
+
+## Behaviour in detail
+
+**Rules implemented (standard Othello).** 8x8 board; Black moves first; a move
+must flip at least one opponent disc in a straight line (8 directions) closed by
+the mover's own disc; occupied squares and non-capturing moves are illegal;
+a player with no legal move passes; the game ends when neither player can move
+(this includes a full board); more discs wins, equal counts is a draw.
+
+**`GameManager` responsibilities.** It owns one `GameState`, validates who may
+move, applies the move through `rules`, records history, advances the turn
+(applying the pass rule) and detects the end. It contains no disc-flipping logic
+(that is `rules.py`) and no player-type logic.
+
+**Move execution (`play_move`) order.** (1) reject if the game is over;
+(2) reject if `player` is not the current player; (3) compute flips and the new
+board (raises for an illegal or malformed move); (4) only then update board,
+`last_move`, `move_number` and `move_history`; (5) advance the turn and detect
+the end. Steps 1 to 3 run before any state change, so a rejected call leaves the
+match untouched.
+
+**Automatic pass.** After each move the engine uses `rules.get_next_player`:
+the opponent moves if they can; otherwise the same player moves again and one
+entry is added to `pass_history` (`player` = who passed, `move_number` = the
+move that caused it); if neither can move, the game ends. A pass is never a board
+move: it does not change `board`, `last_move` or `move_number` and never appears
+in `move_history`. No pass is recorded at the end of the game. After a pass,
+`current_player` is already the player who moves next (`-entry["player"]`).
+
+**History.** `move_history` has one entry per successful move only (never
+rejected moves). `pass_history` is kept separate; combine them with `timeline()`
+below if the GUI needs a single list.
+
+**Score.** Not stored. `get_score()` counts discs on the current board, so it
+cannot disagree with `board`.
+
+**Termination.** `game_over` becomes `True` when neither player can move, and
+`winner` is set at that moment: `BLACK`, `WHITE`, or `None` for a draw. While the
+game runs, `winner` is `None` (use `game_over` to tell "draw" from "running").
+After the end, `play_move` raises, `get_valid_moves()` returns `[]`, and
+`current_player` still holds the last mover (meaningless).
+
+**Reset.** `reset()` replaces the whole state with a fresh `GameState()`:
+opening board, Black to move, no last move, move number 0, empty histories,
+`game_over=False`, `winner=None`. Nothing from the previous match survives.
+
+**Known limitations.** No undo, no custom starting position, no timer, no
+serialization. `GameManager` is not thread-safe. Moves must be tuples of two
+Python `int`s.
 
 ## For AI developers
 Contract: receive `(board, player)`, return a legal `(row, col)`, or `None` only
@@ -145,3 +197,6 @@ def on_ai_result(result_id, move, player):   # runs on the GUI thread
 
 ## Tests
 Run `pytest -v` from the repository root (`pytest.ini` sets the import path).
+The tests also pin the public surface (the `GameState` field list and the
+`GameManager` method list), so an accidental API change fails a test.
+See `docs/integration_contracts.md` for the Engine / AI / GUI contract.
