@@ -3,8 +3,9 @@
 A university project implementing Othello (Reversi) in Python, with a planned
 computer opponent.
 
-> **Status:** the game engine is complete. The AI, GUI and final integration
-> have not been implemented, so **the game cannot be played yet**.
+> **Status:** the game engine and the Greedy AI (Easy) are complete. Minimax,
+> Alpha-Beta, the GUI and final integration have not been implemented, so
+> **the game cannot be played yet**.
 
 ## Project Overview
 
@@ -15,7 +16,7 @@ each can be developed on its own.
 | Part | Status |
 |---|---|
 | Game engine | ✅ Complete |
-| AI algorithms | ⏳ Planned |
+| AI algorithms | 🔄 In progress (Greedy done) |
 | Graphical interface | ⏳ Planned |
 | Integration | ⏳ Planned |
 
@@ -46,13 +47,32 @@ The engine currently provides:
 
 ## AI Difficulty Levels
 
-These are the planned algorithms. **None is implemented yet.**
+Only Greedy Search is implemented so far.
 
 | Level | Algorithm | Status |
 |---|---|---|
-| Easy | Greedy Search | ⏳ Planned |
+| Easy | Greedy Search | ✅ Complete |
 | Medium | Minimax | ⏳ Planned |
 | Hard | Alpha-Beta Pruning | ⏳ Planned |
+
+### Greedy Search (Easy)
+
+The Greedy AI looks at every legal move and plays the one that flips the most
+opponent discs. It does not look ahead, so it is the weakest level.
+
+```python
+from algorithms.greedy.greedy import get_best_move
+
+move = get_best_move(board, player)   # (row, col), or None if no legal move
+```
+
+- `board` is the 8×8 list and `player` is `BLACK` or `WHITE`.
+- Ties go to the first move in row-major order, so results are reproducible.
+- It never modifies the board and always returns a legal move, or `None` only
+  when the player has no legal move. Passes are handled by the engine.
+- The name `get_best_move` is still waiting for team approval.
+
+Details: [docs/algorithms.md](docs/algorithms.md).
 
 ## Project Structure
 
@@ -66,7 +86,13 @@ Othello-AI-Game/
 ├── main.py              # Entry point (prints project status for now)
 ├── pytest.ini
 ├── docs/
-│   └── game_engine.md   # Engine API and integration guide
+│   ├── game_engine.md   # Engine API and integration guide
+│   └── algorithms.md    # Algorithm documentation (Greedy so far)
+├── algorithms/
+│   ├── __init__.py
+│   └── greedy/
+│       ├── __init__.py
+│       └── greedy.py    # Greedy Search (Easy)
 ├── game/
 │   ├── __init__.py
 │   ├── board.py         # Board constants, creation, validation
@@ -75,18 +101,17 @@ Othello-AI-Game/
 └── tests/
     ├── test_board.py
     ├── test_rules.py
-    └── test_game_manager.py
+    ├── test_game_manager.py
+    └── test_agents.py   # AI tests (Greedy so far)
 ```
 
 ### Planned (not created yet)
 
 | Path | Purpose |
 |---|---|
-| `algorithms/` | AI algorithms |
+| `algorithms/minimax/`, `algorithms/alpha_beta/` | Medium and Hard AI |
 | `interface/` | Graphical interface |
 | `evaluation/` | Heuristics, metrics and algorithm comparison |
-| `tests/test_agents.py` | AI tests |
-| `docs/algorithms.md` | Algorithm documentation |
 | `docs/project_report.md` | Project report |
 
 The GUI talks to the game through `GameManager`. AI algorithms use the engine's
@@ -141,7 +166,7 @@ Add `-v` to see each test.
 
 - [x] Game engine: board, rules, game manager
 - [x] Engine tests and integration guide
-- [ ] Greedy Search (Easy)
+- [x] Greedy Search (Easy)
 - [ ] Minimax (Medium)
 - [ ] Alpha-Beta Pruning (Hard)
 - [ ] Evaluation and algorithm comparison
@@ -156,7 +181,7 @@ The team has six members. Fill in names as responsibilities are confirmed.
 | Area | Member | What to update when done |
 |---|---|---|
 | Game engine | _TBD_ | Engine sections, `docs/game_engine.md` |
-| AI algorithms | _TBD_ | Difficulty levels, results, `requirements.txt` if needed |
+| AI algorithms | Greedy: <your name>; Minimax and Alpha-Beta: _TBD_ | Difficulty levels, results, `requirements.txt` if needed |
 | Graphical interface | _TBD_ | Technologies, run instructions, `requirements.txt` |
 | Evaluation | _TBD_ | Comparison results |
 | Integration | Mohammed | `main.py`, How to Run, overall status |
