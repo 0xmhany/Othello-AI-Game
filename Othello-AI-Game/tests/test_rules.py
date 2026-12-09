@@ -275,3 +275,60 @@ def test_perft_from_opening(depth, expected):
         return total
 
     assert count(create_board(), BLACK, depth) == expected
+
+
+CORNERS = [(0, 0), (0, 7), (7, 0), (7, 7)]
+
+
+@pytest.mark.parametrize("player", [BLACK, WHITE])
+@pytest.mark.parametrize("corner", CORNERS)
+def test_corner_move_captures_along_all_three_lines(corner, player):
+    row_step = 1 if corner[0] == 0 else -1
+    col_step = 1 if corner[1] == 0 else -1
+    board, near_cells = empty_board(), []
+    for row_dir, col_dir in ((row_step, 0), (0, col_step), (row_step, col_step)):
+        near = (corner[0] + row_dir, corner[1] + col_dir)
+        far = (corner[0] + 2 * row_dir, corner[1] + 2 * col_dir)
+        board[near[0]][near[1]] = -player
+        board[far[0]][far[1]] = player
+        near_cells.append(near)
+    assert sorted(rules.get_flipped_discs(board, corner, player)) == sorted(near_cells)
+    after = rules.make_move(board, corner, player)
+    assert all(after[r][c] == player for r, c in [corner, *near_cells])
+
+
+def test_capture_along_the_board_edge():
+    board = board_from(
+        "BWW.....", "........", "........", "........",
+        "........", "........", "........", "........",
+    )
+    assert rules.get_valid_moves(board, BLACK) == [(0, 3)]
+    after = rules.make_move(board, (0, 3), BLACK)
+    assert after[0][:4] == [BLACK] * 4
+
+
+@pytest.mark.parametrize("seed", range(50))
+def test_corner_discs_are_never_flipped(seed):
+    rng = random.Random(seed)
+    board, player, owners = create_board(), BLACK, {}
+    while player is not None:
+        move = rng.choice(rules.get_valid_moves(board, player))
+        board = rules.make_move(board, move, player)
+        for row, col in CORNERS:
+            value = board[row][col]
+            if (row, col) in owners:
+                assert value == owners[(row, col)]
+            elif value != EMPTY:
+                owners[(row, col)] = value
+        player = rules.get_next_player(board, player)
+
+
+def test_full_board_offers_no_moves_and_rejects_every_move():
+    board = [[BLACK if (r + c) % 2 else WHITE for c in range(8)] for r in range(8)]
+    for player in (BLACK, WHITE):
+        assert rules.get_valid_moves(board, player) == []
+        assert not rules.has_valid_moves(board, player)
+        with pytest.raises(ValueError):
+            rules.make_move(board, (0, 0), player)
+    assert rules.get_next_player(board, BLACK) is None
+    assert rules.is_game_over(board)
