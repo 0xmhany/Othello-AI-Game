@@ -1,6 +1,10 @@
 """GameManager tests. Positions are reached by playing real games."""
 
+import ast
+import dataclasses
 import random
+import sys
+from pathlib import Path
 
 import pytest
 
@@ -258,3 +262,240 @@ def test_package_exports():
             and name != "require_valid_board"  # internal helper
         }
         assert public <= set(game.__all__)
+
+
+# ---------------------------------------------------------------------------
+# API stability: the contract the GUI controller and the AI code rely on.
+# ---------------------------------------------------------------------------
+
+def test_game_state_fields_are_the_documented_contract():
+    names = [f.name for f in dataclasses.fields(GameState)]
+    assert names == [
+        "board", "current_player", "last_move", "move_number",
+        "move_history", "pass_history", "game_over", "winner",
+    ]
+    # Scores and player identities are deliberately not stored in the engine.
+    assert "score" not in names and "player_one" not in names
+
+
+def test_game_manager_public_methods_are_the_documented_contract():
+    public = {name for name in dir(GameManager) if not name.startswith("_")}
+    assert public == {"get_score", "get_state", "get_valid_moves",
+                      "play_move", "reset"}
+
+
+def test_engine_imports_only_stdlib_and_itself():
+    """No GUI framework and no AI / evaluation / interface code in game/."""
+    allowed = set(sys.stdlib_module_names) | {"game"}
+    for path in Path(game.__file__).parent.glob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text())):
+            if isinstance(node, ast.Import):
+                roots = {alias.name.split(".")[0] for alias in node.names}
+            elif isinstance(node, ast.ImportFrom) and node.level == 0:
+                roots = {node.module.split(".")[0]}
+            else:
+                continue
+            assert roots <= allowed, f"{path.name} imports {roots - allowed}"
+
+
+def test_reading_the_state_never_changes_the_match():
+    manager = replay(FIRST_PASS)
+    expected = manager.get_state()
+    for _ in range(3):
+        manager.get_state()
+        manager.get_valid_moves()
+        manager.get_score()
+    assert manager.get_state() == expected
+
+
+def test_two_managers_do_not_share_state():
+    first, second = GameManager(), GameManager()
+    first.play_move((2, 3), BLACK)
+    assert second.get_state() == GameState()
+    second.play_move((3, 2), BLACK)
+    assert first.get_state().last_move == (2, 3)
+    assert second.get_state().last_move == (3, 2)
+
+
+def test_reset_leaks_nothing_into_the_next_match():
+    manager = replay(FIRST_PASS)  # has moves, a pass and a last move
+    manager.reset()
+    assert manager.play_move((2, 3), BLACK) == replay("D3").get_state()
+    manager = replay(WIPEOUT)     # finished game: winner and game_over set
+    manager.reset()
+    state = manager.get_state()
+    assert state.game_over is False and state.winner is None
+    assert state.move_history == [] and state.pass_history == []
+
+
+def test_winner_is_only_set_when_the_game_ends_and_score_follows_board():
+    manager = GameManager()
+    moves = replay(WHITE_WINS).get_state().move_history
+    for entry in moves:
+        state = manager.play_move(entry["move"], entry["player"])
+        counts = {color: sum(row.count(color) for row in state.board)
+                  for color in (BLACK, WHITE)}
+        assert manager.get_score() == counts
+        if state.game_over:
+            assert state.winner == WHITE
+        else:
+            assert state.winner is None
+    assert manager.get_state().game_over
+    # One side leads after the very first move, yet nobody has "won".
+    first = replay("D3").get_state()
+    assert rules.get_winner(first.board) == BLACK
+    assert first.winner is None and not first.game_over
+
+
+# ---------------------------------------------------------------------------
+# Integration-oriented tests: the engine used the way the future GUI
+# controller will use it. The controller below lives in the TEST file on
+# purpose: who controls a colour (human or AI) is an application-layer
+# concern and must never enter ``game/``.
+# ---------------------------------------------------------------------------
+
+NAMES = {BLACK: "Black", WHITE: "White"}
+
+
+def scripted_human(moves):
+    """A 'human' who clicks the given squares in order."""
+    queue = iter(moves)
+    return lambda board, player: next(queue)
+
+
+def first_legal(board, player):
+    return rules.get_valid_moves(board, player)[0]
+
+
+def greedy_like(board, player):
+    """Stand-in AI with the (board, player) -> move contract. No AI import."""
+    moves = rules.get_valid_moves(board, player)
+    return max(moves, key=lambda m: len(rules.get_flipped_discs(board, m, player)))
+
+
+class Controller:
+    """Minimal stand-in for the GUI controller. It asks the engine whose turn
+    it is, asks that colour's source for a move, and forwards it."""
+
+    def __init__(self, manager, source_by_colour):
+        self.manager = manager
+        self.source_by_colour = source_by_colour
+        self.turns = []  # colour that moved, in order
+
+    def step(self):
+        state = self.manager.get_state()
+        mover = state.current_player
+        move = self.source_by_colour[mover](state.board, mover)
+        self.manager.play_move(move, mover)
+        self.turns.append(mover)
+
+    def run(self):
+        while not self.manager.get_state().game_over:
+            self.step()
+
+
+def pass_message(event):
+    """What the GUI will show, built only from a pass_history entry."""
+    return (f"{NAMES[event['player']]} has no legal moves. "
+            f"{NAMES[-event['player']]}'s turn.")
+
+
+def test_scenario_1_human_vs_human_complete_match():
+    reference = replay(WHITE_WINS).get_state().move_history
+    humans = {colour: scripted_human(
+        [e["move"] for e in reference if e["player"] == colour])
+        for colour in (BLACK, WHITE)}
+    manager = GameManager()
+    controller = Controller(manager, humans)
+    controller.run()
+    state = manager.get_state()
+    assert state.game_over and state.winner == WHITE
+    assert manager.get_score() == {BLACK: 12, WHITE: 52}
+    assert set(controller.turns) == {BLACK, WHITE}
+    assert controller.turns == [e["player"] for e in state.move_history]
+    assert_consistent(state)
+
+
+def test_scenario_2_human_vs_ai_alternating_turns():
+    manager = GameManager()
+    state = manager.play_move(square("D3"), BLACK)       # human click
+    assert state.current_player == WHITE
+    ai_move = greedy_like(state.board, state.current_player)
+    assert ai_move in manager.get_valid_moves()
+    state = manager.play_move(ai_move, WHITE)            # AI-like reply
+    assert state.current_player == BLACK
+    assert [e["player"] for e in state.move_history] == [BLACK, WHITE]
+
+    before = manager.get_state()                         # AI answering twice
+    with pytest.raises(ValueError):
+        manager.play_move(greedy_like(before.board, WHITE), WHITE)
+    assert manager.get_state() == before
+
+
+@pytest.mark.parametrize("human_colour", [BLACK, WHITE])
+def test_scenario_2_human_vs_ai_full_match(human_colour):
+    manager = GameManager()
+    controller = Controller(manager, {human_colour: first_legal,
+                                      -human_colour: greedy_like})
+    controller.run()
+    state = manager.get_state()
+    assert state.game_over
+    assert controller.turns == [e["player"] for e in state.move_history]
+    assert_consistent(state)
+
+
+@pytest.mark.parametrize("player_one_colour", [BLACK, WHITE])
+def test_scenario_3_colour_choice_never_changes_who_starts(player_one_colour):
+    seat_of = {player_one_colour: "Player 1", -player_one_colour: "Player 2"}
+    manager = GameManager()
+    state = manager.get_state()
+    assert state.current_player == BLACK                 # standard rule
+    assert seat_of[state.current_player] == (
+        "Player 1" if player_one_colour == BLACK else "Player 2")
+    with pytest.raises(ValueError):                      # White cannot open
+        manager.play_move((2, 3), WHITE)
+    assert manager.get_state() == state
+    state = manager.play_move((2, 3), BLACK)
+    assert state.current_player == WHITE
+    assert seat_of[WHITE] == (
+        "Player 1" if player_one_colour == WHITE else "Player 2")
+
+
+def test_scenario_4_automatic_pass_and_same_player_continues():
+    manager = replay(FIRST_PASS)
+    state = manager.get_state()
+    (event,) = state.pass_history
+    # A pass is an event of its own, never a board move.
+    assert "event" in event and "move" not in event
+    assert all("event" not in entry for entry in state.move_history)
+    assert event not in state.move_history
+    assert state.last_move == square("C1")
+    assert pass_message(event) == "Black has no legal moves. White's turn."
+    assert state.current_player == -event["player"] == WHITE
+
+    state = manager.play_move(manager.get_valid_moves()[0], WHITE)
+    assert [e["player"] for e in state.move_history][-2:] == [WHITE, WHITE]
+    assert state.move_number == 9 and len(state.pass_history) == 1
+    assert state.current_player == BLACK
+
+
+def test_scenario_4_game_ends_when_neither_player_can_move():
+    state = replay(WIPEOUT).get_state()
+    assert not rules.has_valid_moves(state.board, BLACK)
+    assert not rules.has_valid_moves(state.board, WHITE)
+    assert state.game_over and state.pass_history == []
+
+
+@pytest.mark.parametrize("moves", [WIPEOUT, WHITE_WINS, DRAW])
+def test_scenario_5_every_move_is_rejected_after_game_over(moves):
+    manager = replay(moves)
+    final = manager.get_state()
+    assert final.game_over
+    for player in (BLACK, WHITE):
+        for row in range(8):
+            for col in range(8):
+                with pytest.raises(ValueError, match="over"):
+                    manager.play_move((row, col), player)
+    assert manager.get_state() == final
+    manager.reset()                                      # a new match works
+    assert manager.play_move((2, 3), BLACK).move_number == 1
