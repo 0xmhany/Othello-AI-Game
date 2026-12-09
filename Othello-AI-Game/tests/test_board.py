@@ -83,3 +83,18 @@ def test_copy_separates_rows_that_were_shared():
     clone = copy_board([[EMPTY] * 8] * 8)
     clone[0][0] = BLACK
     assert clone[1][0] == EMPTY
+
+
+def test_each_new_board_is_independent():
+    first = create_board()
+    first[0][0] = BLACK
+    assert create_board()[0][0] == EMPTY
+
+
+def test_copy_keeps_content_and_stays_valid_after_changes():
+    board = create_board()
+    board[0][0] = WHITE
+    duplicate = copy_board(board)
+    assert duplicate == board and validate_board(duplicate)
+    duplicate[0][0] = BLACK
+    assert board[0][0] == WHITE and validate_board(board)
