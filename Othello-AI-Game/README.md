@@ -1,38 +1,50 @@
 # Othello AI Game
 
-A university project implementing Othello (Reversi) in Python, with a planned
-computer opponent.
+A university Artificial Intelligence project: a desktop Othello (Reversi) game in
+Python where you play against a computer opponent at three difficulty levels, or
+against another person on the same board.
 
-> **Status:** the game engine and the Greedy AI (Easy) are complete. Minimax,
-> Alpha-Beta, the GUI and final integration have not been implemented, so
-> **the game cannot be played yet**.
+> **Status:** complete and playable. Game engine, three AI algorithms (Greedy,
+> Minimax, Alpha-Beta Pruning), the PySide6 GUI and the integration between them
+> are implemented and tested (see [Known limitations](#known-limitations)).
 
-## Project Overview
+## Main Features
 
-The goal is a Human vs AI Othello game with three difficulty levels. The project
-keeps game rules, AI, interface and application startup in separate parts, so
-each can be developed on its own.
+- Standard Othello rules on an 8×8 board with automatic passes and game-over detection
+- **Human vs AI** (choose difficulty and your colour) and **Human vs Human**
+- Three AI levels backed by real algorithms (no fake or random moves)
+- AI thinks in a worker thread, so the window never freezes
+- Legal-move hints, board coordinates, sound toggle, pause / restart, move history
+- Match results screen and an AI information screen
 
-| Part | Status |
-|---|---|
-| Game engine | ✅ Complete |
-| AI algorithms | 🔄 In progress (Greedy done) |
-| Graphical interface | ⏳ Planned |
-| Integration | ⏳ Planned |
+## AI Difficulty Levels
 
-## Game Description
+| Level | Algorithm | Search depth | Module |
+|---|---|---|---|
+| Easy | Greedy Search | none (best immediate move) | `algorithms/greedy/greedy.py` |
+| Medium | Minimax | 4 plies (`DEFAULT_DEPTH`) | `algorithms/minimax/minimax.py` |
+| Hard | Alpha-Beta Pruning | 5 plies (`DEFAULT_DEPTH`) | `algorithms/alpha_beta/alpha_beta.py` |
 
-Othello is a two-player strategy game on an 8×8 board. Black and White take
-turns placing discs, trapping the opponent's discs to flip them to their own
-colour.
+All three expose the same function, used by the GUI adapter:
 
-The engine currently provides:
+```python
+from algorithms.alpha_beta.alpha_beta import get_best_move
 
-- Standard Othello rules on an 8×8 board
-- Legal move detection and disc flipping
-- Automatic handling of forced passes
-- Game-over, winner and draw detection
-- Move history and pass history
+move = get_best_move(board, player)   # (row, col), or None if player has no legal move
+move = get_best_move(board, player, depth=3)  # Minimax and Alpha-Beta accept a depth
+```
+
+- **Greedy** plays the legal move that flips the most discs. It never looks ahead.
+- **Minimax** searches `depth` moves ahead, assuming the opponent always replies
+  with the move that is worst for the AI. Positions are scored by an evaluation
+  function (square values, mobility, disc difference).
+- **Alpha-Beta Pruning** is Minimax plus pruning: it returns the same decision as
+  Minimax at the same depth but skips branches that cannot change it, so it can
+  search deeper in similar time. It reuses Minimax's evaluation function.
+
+Every algorithm never modifies the board it receives and breaks ties by the first
+move in row-major order, so results are reproducible. Details and measurements:
+[docs/algorithms.md](docs/algorithms.md) and [docs/project_report.md](docs/project_report.md).
 
 ## Game Rules
 
@@ -45,90 +57,51 @@ The engine currently provides:
 6. The game ends when the board is full or neither player can move.
 7. The player with more discs wins. Equal counts are a draw.
 
-## AI Difficulty Levels
-
-Only Greedy Search is implemented so far.
-
-| Level | Algorithm | Status |
-|---|---|---|
-| Easy | Greedy Search | ✅ Complete |
-| Medium | Minimax | ⏳ Planned |
-| Hard | Alpha-Beta Pruning | ⏳ Planned |
-
-### Greedy Search (Easy)
-
-The Greedy AI looks at every legal move and plays the one that flips the most
-opponent discs. It does not look ahead, so it is the weakest level.
-
-```python
-from algorithms.greedy.greedy import get_best_move
-
-move = get_best_move(board, player)   # (row, col), or None if no legal move
-```
-
-- `board` is the 8×8 list and `player` is `BLACK` or `WHITE`.
-- Ties go to the first move in row-major order, so results are reproducible.
-- It never modifies the board and always returns a legal move, or `None` only
-  when the player has no legal move. Passes are handled by the engine.
-- The name `get_best_move` is still waiting for team approval.
-
-Details: [docs/algorithms.md](docs/algorithms.md).
-
 ## Project Structure
-
-### Current
 
 ```text
 Othello-AI-Game/
+├── main.py                  # Starts the GUI
+├── requirements.txt
+├── pytest.ini
 ├── .gitignore
 ├── README.md
-├── requirements.txt
-├── main.py              # Entry point (prints project status for now)
-├── pytest.ini
-├── docs/
-│   ├── game_engine.md   # Engine API and integration guide
-│   └── algorithms.md    # Algorithm documentation (Greedy so far)
+├── game/                    # Game engine (standard library only)
+│   ├── board.py             #   board constants, creation, validation
+│   ├── rules.py             #   legal moves, flipping, passes, winner
+│   └── game_manager.py      #   turns, history, result
 ├── algorithms/
-│   ├── __init__.py
-│   └── greedy/
-│       ├── __init__.py
-│       └── greedy.py    # Greedy Search (Easy)
-├── game/
-│   ├── __init__.py
-│   ├── board.py         # Board constants, creation, validation
-│   ├── rules.py         # Othello rules
-│   └── game_manager.py  # Turns, passes, history, result
-└── tests/
-    ├── test_board.py
-    ├── test_rules.py
-    ├── test_game_manager.py
-    └── test_agents.py   # AI tests (Greedy so far)
+│   ├── greedy/greedy.py             # Easy
+│   ├── minimax/minimax.py           # Medium + evaluation function
+│   └── alpha_beta/alpha_beta.py     # Hard
+├── interface/               # PySide6 GUI
+│   ├── gui.py               #   main window, navigation, run()
+│   ├── controller.py        #   only GUI code that talks to GameManager
+│   ├── ai_adapter.py        #   difficulty -> algorithm module
+│   ├── ai_worker.py         #   runs the AI in a worker thread
+│   ├── settings.py, theme.py
+│   ├── components/          #   board widget, player card, move history, common widgets
+│   ├── screens/             #   main menu, setup, game, results, AI information
+│   └── dialogs/             #   how to play, settings, pause
+├── tests/                   # test_board, test_rules, test_game_manager,
+│                            # test_agents, test_gui, conftest
+└── docs/                    # game_engine, algorithms, integration_contracts,
+                             # project_report, minimax_explanation (Arabic)
 ```
 
-### Planned (not created yet)
-
-| Path | Purpose |
-|---|---|
-| `algorithms/minimax/`, `algorithms/alpha_beta/` | Medium and Hard AI |
-| `interface/` | Graphical interface |
-| `evaluation/` | Heuristics, metrics and algorithm comparison |
-| `docs/project_report.md` | Project report |
-
-The GUI talks to the game through `GameManager`. AI algorithms use the engine's
-rule functions. Neither reimplements the rules. See the
-[integration guide](docs/game_engine.md).
+Dependency direction: GUI → controller → engine ← algorithms. The GUI never imports
+an algorithm directly; `interface/ai_adapter.py` is the only place that does.
 
 ## Technologies Used
 
 - Python 3.10 or newer
-- Python standard library (game engine)
+- PySide6 (graphical interface)
 - pytest (testing)
-
-The GUI library will be listed here once it is chosen.
+- Python standard library (engine and algorithms)
 
 ## Installation
 
-Download or clone the project, then open a terminal in `Othello-AI-Game/`.
+Open a terminal in the project folder (the one containing `main.py`).
 
 Windows:
 
@@ -152,7 +125,9 @@ python -m pip install -r requirements.txt
 python main.py
 ```
 
-For now this only prints the project status. It does not start a game.
+Choose **Play Game**, then the mode (Human vs AI or Human vs Human), the
+difficulty and your colour, and press **Start Game**. Press `Esc` during a match to
+pause. If the GUI cannot start, `main.py` prints the reason.
 
 ## How to Run Tests
 
@@ -160,34 +135,39 @@ For now this only prints the project status. It does not start a game.
 python -m pytest
 ```
 
-Add `-v` to see each test.
+The full suite takes two to three minutes because the Minimax and Alpha-Beta tests
+search real positions. Run `python -m pytest tests/test_gui.py` for the GUI tests
+only (they run without a display). Add `-v` to see each test.
 
-## Development Roadmap
+## Documentation
 
-- [x] Game engine: board, rules, game manager
-- [x] Engine tests and integration guide
-- [x] Greedy Search (Easy)
-- [ ] Minimax (Medium)
-- [ ] Alpha-Beta Pruning (Hard)
-- [ ] Evaluation and algorithm comparison
-- [ ] Graphical interface
-- [ ] Integration in `main.py`
-- [ ] Final testing and project report
+| File | Content |
+|---|---|
+| [docs/game_engine.md](docs/game_engine.md) | Engine API, board representation, passes, history |
+| [docs/algorithms.md](docs/algorithms.md) | Greedy, Minimax, Alpha-Beta, evaluation, depths, complexity |
+| [docs/integration_contracts.md](docs/integration_contracts.md) | GUI / controller / adapter / worker / engine / algorithms interfaces, how to add an algorithm |
+| [docs/project_report.md](docs/project_report.md) | Project report, test results, benchmarks, limitations |
+| [docs/minimax_explanation.md](docs/minimax_explanation.md) | Minimax and the evaluation function explained (Arabic) |
+
+## Known Limitations
+
+- Minimax and Alpha-Beta are plain depth-limited searches in Python; at depth 4/5 a
+  move can take a few seconds in the middle of a game (see the report for measurements).
+- The evaluation function is a hand-tuned heuristic; the weights were not tuned by
+  self-play. Deeper search does not guarantee a win over a shallower one.
+- No undo, saved games or custom start positions (the engine does not provide them).
+- The GUI was tested headless (no display) with automated tests; it has not been
+  checked on every operating system or Python version. It was developed with Python
+  3.12 and PySide6 6.12.
+- The Inter font is not bundled; the GUI falls back to a system font.
 
 ## Team Contributions
 
 The team has six members. Fill in names as responsibilities are confirmed.
 
-| Area | Member | What to update when done |
-|---|---|---|
-| Game engine | _TBD_ | Engine sections, `docs/game_engine.md` |
-| AI algorithms | Greedy: <your name>; Minimax and Alpha-Beta: _TBD_ | Difficulty levels, results, `requirements.txt` if needed |
-| Graphical interface | _TBD_ | Technologies, run instructions, `requirements.txt` |
-| Evaluation | _TBD_ | Comparison results |
-| Integration | Mohammed | `main.py`, How to Run, overall status |
-
-**Maintenance rules**
-
-- Update the parts of this README that belong to your area.
-- Add a package to `requirements.txt` only when project code imports it.
-- `main.py` is edited only by the integration owner, during integration.
+| Area | Member |
+|---|---|
+| Game engine | _TBD_ |
+| AI algorithms (Greedy, Minimax, Alpha-Beta) | _TBD_ |
+| Graphical interface | _TBD_ |
+| Integration | Mohammed |
