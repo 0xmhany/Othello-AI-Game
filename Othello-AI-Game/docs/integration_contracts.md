@@ -15,7 +15,7 @@ pinned by `tests/`. Details of each function are in `docs/game_engine.md`.
 | Choosing a move (`get_best_move`) | AI modules | Greedy ✅ · Minimax ✅ · Alpha-Beta ✅ |
 | Difficulty → algorithm module, availability, depth label | AI adapter (`interface/ai_adapter.py`) | ✅ |
 | Running the AI without freezing the window | AI worker (`interface/ai_worker.py`) | ✅ |
-| Drawing, clicks, sound, animation, coordinates, settings | GUI (`interface/`) | ✅ |
+| Drawing, clicks, sound, coordinates, settings (no animation) | GUI (`interface/`) | ✅ |
 
 Dependency direction: GUI/controller → engine ← AI. The engine imports only the
 standard library (checked by a test) and never imports GUI, AI, evaluation or
