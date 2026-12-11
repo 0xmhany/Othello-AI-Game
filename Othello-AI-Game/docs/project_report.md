@@ -78,6 +78,13 @@ at depth 4, while depth 6 was too slow (average 9.56 s, max 15.90 s).
 
 ## 8. Testing strategy and actual results
 
+> **Superseded figures.** The test counts and timings in sections 7-9 are the
+> original measurements. The final audit re-ran everything: the current test
+> totals and timings are in the root `README.md` ("Testing" and "Performance").
+> Notably, `tests/test_alpha_beta_stress.py` (57 tests) was missing from the table
+> below, and Alpha-Beta later gained internal move ordering, which made depth 5
+> faster than the times listed here.
+
 Command: `python -m pytest` (Python 3.12.3, PySide6 6.12.1, offscreen Qt).
 
 | File | Tests | What it covers |
