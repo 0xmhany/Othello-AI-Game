@@ -81,7 +81,6 @@ it already generated; the result is identical to `evaluate`.
 ### Files
 - `algorithms/minimax/minimax.py`: the search, the evaluation function and
   `build_game_tree` (explicit tree for explanation and the report)
-- `docs/minimax_explanation.md`: full explanation (Arabic)
 - `tests/test_agents.py`: tests (compared against an independent reference search)
 
 
@@ -112,13 +111,15 @@ Same contract as Greedy and Minimax.
   `final_score` (terminal score), `_next_turn` (turn and pass rule) and the depth
   check. Both algorithms therefore evaluate every position identically.
 - Passes never use up depth; the board is never modified.
-- Moves are tried in row-major order. No move ordering, transposition table or
-  iterative deepening was added (they are not needed for this project).
+- Root moves are tried in row-major order (this keeps the tie-break identical to
+  Minimax). Inside the tree, moves are tried best-square-first (`_ordered`, using
+  the same `POSITION_WEIGHTS` table): this only makes cut-offs earlier and never
+  changes a value. No transposition table or iterative deepening was added.
 
 ### Search depth
-`DEFAULT_DEPTH = 5` (one more than Medium). It was chosen by measurement: on
-mid-game positions Alpha-Beta at depth 5 took about as long per move as Minimax at
-depth 4, while depth 6 averaged about 9.6 s (see `docs/project_report.md`).
+`DEFAULT_DEPTH = 5` (one more than Medium). It was chosen by measurement; with the
+internal move ordering, mid-game Alpha-Beta at depth 5 is several times faster per
+move than Minimax at depth 4 (figures in the root `README.md`, "Performance").
 
 ### Files
 - `algorithms/alpha_beta/alpha_beta.py`
