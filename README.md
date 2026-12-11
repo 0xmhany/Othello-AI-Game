@@ -5,7 +5,7 @@ against a computer opponent with three difficulty levels, each backed by a diffe
 search algorithm, or against another person on the same machine. The graphical
 interface is built with PySide6 (Qt).
 
-> GUI documentation lives in [docs/GUI_README.md](docs/GUI_README.md). This file covers
+> GUI documentation lives in [Othello-AI-Game/docs/GUI_README.md](Othello-AI-Game/docs/GUI_README.md). This file covers
 > the project as a whole: rules, engine, algorithms, installation and testing.
 
 ---
@@ -122,48 +122,51 @@ returns a deep copy. This is intentional: the GUI controller calls
 
 ## 6. Directory structure
 
+The repository root contains this `README.md` and one folder, `Othello-AI-Game/`, which holds the whole project. **All paths in this document (for example `game/rules.py` or `docs/GUI_README.md`) are relative to that inner `Othello-AI-Game/` folder**, the one that contains `main.py`.
+
 ```text
-Othello_AI_Game/
-├── README.md                    # Main documentation (start here)
-├── main.py                      # Application entry point (starts the GUI)
-├── requirements.txt             # pytest, PySide6
-├── pytest.ini                   # pythonpath = ., testpaths = tests
-├── .gitignore
-├── game/                        # Game engine (standard library only)
-│   ├── __init__.py              # Public API re-exports
-│   ├── board.py                 # Constants, create/copy/validate board
-│   ├── rules.py                 # Pure Othello rules
-│   └── game_manager.py          # GameState, GameManager (turns, passes, history)
-├── algorithms/                  # AI opponents, one module each
-│   ├── greedy/greedy.py         # Easy: most flips right now
-│   ├── minimax/minimax.py       # Medium: Minimax + the evaluation function
-│   └── alpha_beta/alpha_beta.py # Hard: Alpha-Beta (reuses Minimax's evaluation)
-├── interface/                   # PySide6 GUI
-│   ├── gui.py                   # MainWindow, NavBar, run()
-│   ├── controller.py            # GameController, GameConfig, MatchResult
-│   ├── ai_adapter.py            # Difficulty -> algorithm mapping
-│   ├── ai_worker.py             # AIWorker (QRunnable) + signals
-│   ├── settings.py              # Settings (toggles, sound effect)
-│   ├── theme.py                 # Colours and global stylesheet
-│   ├── screens/                 # main_menu, game_setup, game_screen,
-│   │                            #   results_screen, ai_information
-│   ├── dialogs/                 # base, pause_dialog, settings_dialog, how_to_play
-│   └── components/              # board_widget, common, player_card, move_history
-├── tests/                       # pytest suite (877 tests)
-│   ├── conftest.py              # Forces Qt's offscreen platform
-│   ├── test_board.py
-│   ├── test_rules.py
-│   ├── test_game_manager.py
-│   ├── test_engine_reference.py # Perft + independent reference implementation
-│   ├── test_agents.py           # Greedy, Minimax, Alpha-Beta
-│   ├── test_alpha_beta_stress.py
-│   └── test_gui.py              # Controller, adapter, window, dialogs
-└── docs/
-    ├── GUI_README.md            # GUI documentation (second authoritative README)
-    ├── game_engine.md           # Engine API reference
-    ├── algorithms.md            # Algorithm notes
-    ├── integration_contracts.md # Engine / AI / GUI interface contract
-    └── project_report.md        # Original project report (see section 17)
+<repository-root>/                # the GitHub repository
+├── README.md                    # This file (documentation entry point)
+└── Othello-AI-Game/             # The project itself (everything below lives here)
+    ├── main.py                      # Application entry point (starts the GUI)
+    ├── requirements.txt             # pytest, PySide6
+    ├── pytest.ini                   # pythonpath = ., testpaths = tests
+    ├── .gitignore
+    ├── game/                        # Game engine (standard library only)
+    │   ├── __init__.py              # Public API re-exports
+    │   ├── board.py                 # Constants, create/copy/validate board
+    │   ├── rules.py                 # Pure Othello rules
+    │   └── game_manager.py          # GameState, GameManager (turns, passes, history)
+    ├── algorithms/                  # AI opponents, one module each
+    │   ├── greedy/greedy.py         # Easy: most flips right now
+    │   ├── minimax/minimax.py       # Medium: Minimax + the evaluation function
+    │   └── alpha_beta/alpha_beta.py # Hard: Alpha-Beta (reuses Minimax's evaluation)
+    ├── interface/                   # PySide6 GUI
+    │   ├── gui.py                   # MainWindow, NavBar, run()
+    │   ├── controller.py            # GameController, GameConfig, MatchResult
+    │   ├── ai_adapter.py            # Difficulty -> algorithm mapping
+    │   ├── ai_worker.py             # AIWorker (QRunnable) + signals
+    │   ├── settings.py              # Settings (toggles, sound effect)
+    │   ├── theme.py                 # Colours and global stylesheet
+    │   ├── screens/                 # main_menu, game_setup, game_screen,
+    │   │                            #   results_screen, ai_information
+    │   ├── dialogs/                 # base, pause_dialog, settings_dialog, how_to_play
+    │   └── components/              # board_widget, common, player_card, move_history
+    ├── tests/                       # pytest suite (877 tests)
+    │   ├── conftest.py              # Forces Qt's offscreen platform
+    │   ├── test_board.py
+    │   ├── test_rules.py
+    │   ├── test_game_manager.py
+    │   ├── test_engine_reference.py # Perft + independent reference implementation
+    │   ├── test_agents.py           # Greedy, Minimax, Alpha-Beta
+    │   ├── test_alpha_beta_stress.py
+    │   └── test_gui.py              # Controller, adapter, window, dialogs
+    └── docs/
+        ├── GUI_README.md            # GUI documentation (second authoritative README)
+        ├── game_engine.md           # Engine API reference
+        ├── algorithms.md            # Algorithm notes
+        ├── integration_contracts.md # Engine / AI / GUI interface contract
+        └── project_report.md        # Original project report (see section 17)
 ```
 
 ## 7. Game engine
@@ -343,7 +346,7 @@ The GUI never contains rules. It reads the engine's state through
 4. reports engine rejections and AI failures through the `rejected` and `error`
    signals instead of crashing.
 
-Full GUI documentation: **[docs/GUI_README.md](docs/GUI_README.md)**.
+Full GUI documentation: **[Othello-AI-Game/docs/GUI_README.md](Othello-AI-Game/docs/GUI_README.md)**.
 
 ## 10. Game execution flow
 
@@ -405,9 +408,13 @@ engine imports nothing from the GUI or the AI).
 
 ## 12. Installation and running
 
-Run all commands from the directory that contains `main.py`.
+Run all commands from the inner `Othello-AI-Game/` folder (the one that contains `main.py`).
 
 ```bash
+# 0. get the code and enter the project folder
+git clone <repository-url>
+cd <repository-root>/Othello-AI-Game
+
 # 1. (optional but recommended) create a virtual environment
 python -m venv .venv
 source .venv/bin/activate          # Windows PowerShell: .venv\Scripts\Activate.ps1
