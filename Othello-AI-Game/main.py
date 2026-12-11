@@ -1,19 +1,22 @@
 """Application entry point for Othello-AI-Game.
 
-Only the game engine is implemented so far, so there is nothing to launch yet.
-During the integration phase, ``main()`` will connect the interface and the AI
-agents to the engine. Game rules belong in ``game/``, never in this file.
+Launches the desktop GUI. Game rules live in ``game/``, algorithms in
+``algorithms/`` and the interface in ``interface/``; this file only starts them.
 """
 
+import sys
 
-def main() -> None:
-    """Report the project status until the application can be launched."""
-    print("Othello AI Game")
-    print("The game engine is implemented.")
-    print("The GUI and AI are not implemented yet, so the game cannot be "
-          "played.")
-    print("To check the engine, run: python -m pytest")
+
+def main() -> int:
+    """Start the GUI and return the process exit code."""
+    try:
+        from interface.gui import run
+    except ImportError as exc:
+        print(f"Could not start the GUI: {exc}")
+        print("Install the dependencies with: python -m pip install -r requirements.txt")
+        return 1
+    return run()
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
