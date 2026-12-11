@@ -123,11 +123,11 @@ returns a deep copy. This is intentional: the GUI controller calls
 ## 6. Directory structure
 
 ```text
-Othello-AI-Game/
+Othello_AI_Game/
+├── README.md                    # Main documentation (start here)
 ├── main.py                      # Application entry point (starts the GUI)
 ├── requirements.txt             # pytest, PySide6
 ├── pytest.ini                   # pythonpath = ., testpaths = tests
-├── README.md                    # This file
 ├── .gitignore
 ├── game/                        # Game engine (standard library only)
 │   ├── __init__.py              # Public API re-exports
