@@ -21,11 +21,14 @@ Rules that match Minimax exactly:
 * A finished game is scored by ``final_score`` before the depth limit is looked
   at.
 * The board passed in is never modified (``make_move`` returns a new board).
-* Moves are tried in row-major order and ties keep the first move, so with the
-  same depth Alpha-Beta plays the same move as Minimax.
+* The ROOT moves are tried in row-major order and ties keep the first move, so
+  with the same depth Alpha-Beta plays the same move as Minimax. Inside the
+  tree, moves are tried best-square-first (``_ordered``): this only makes
+  cut-offs happen earlier and never changes a node's value.
 """
 
 from algorithms.minimax.minimax import (
+    POSITION_WEIGHTS,
     _check_depth,
     _combine,
     _next_turn,
@@ -33,10 +36,9 @@ from algorithms.minimax.minimax import (
 )
 from game.rules import get_valid_moves, make_move
 
-# Hard searches one move deeper than Medium (Minimax, depth 4) for a similar
-# thinking time: measured on mid-game positions, Alpha-Beta at depth 5 took
-# about as long as Minimax at depth 4, while depth 6 was too slow to play
-# against (see docs/project_report.md).
+# Hard searches one move deeper than Medium (Minimax, depth 4) and is still
+# faster: measured on mid-game positions (see README.md, "Performance"),
+# Alpha-Beta at depth 5 is about 5x quicker than Minimax at depth 4.
 DEFAULT_DEPTH = 5
 
 
@@ -56,11 +58,21 @@ def _child_value(child, mover, root_player, depth_left, alpha, beta):
                    depth_left - 1, alpha, beta)
 
 
+def _ordered(moves):
+    """Moves sorted by square value, best first (stable: ties keep row-major).
+
+    Trying strong moves (corners, edges) first makes cut-offs happen earlier.
+    Ordering never changes a node's value, only how much of the tree is read.
+    """
+    return sorted(moves, key=lambda m: -POSITION_WEIGHTS[m[0]][m[1]])
+
+
 def _search(board, to_move, moves, root_player, depth, alpha, beta):
     """Value (for ``root_player``) of ``board`` with ``to_move`` about to play.
 
     ``moves`` are the legal moves of ``to_move`` (never empty here).
     """
+    moves = _ordered(moves)
     if to_move == root_player:  # MAX node: raise alpha
         best = float("-inf")
         for move in moves:
