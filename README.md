@@ -29,7 +29,8 @@ interface is built with PySide6 (Qt).
 15. [Known limitations](#15-known-limitations)
 16. [Future improvements](#16-future-improvements)
 17. [Existing documents in `docs/`](#17-existing-documents-in-docs)
-18. [Academic context](#18-academic-context)
+18. [Team members and contributions](#18-team-members-and-contributions)
+19. [Academic context](#19-academic-context)
 
 ---
 
@@ -570,7 +571,33 @@ references; where they overlap with this README, the code and this README win.
 | `docs/integration_contracts.md` | Accurate interface contract (a mention of animation corrected). |
 | `docs/project_report.md` | Original report. Its test counts (741) and Alpha-Beta timings are **superseded** by sections 13-14 above; a note at the top of its section 8 says so. |
 
-## 18. Academic context
+## 18. Team members and contributions
+
+The project was built by a team of six. The table gives each member's main area; the
+full description is in [Othello-AI-Game/docs/project_report.md](Othello-AI-Game/docs/project_report.md),
+section "Team Organization and Individual Contributions".
+
+| Team Member | Role | Main Contribution |
+|---|---|---|
+| Mohammed Hany | Game Engine Development, Integration & QA | Game engine development, system integration, testing, reviewing, debugging, and team support. |
+| Mohammed Abdel Hakim | GUI Development | Graphical user interface development. |
+| Mohammed Waled | Greedy AI | Greedy algorithm implementation. |
+| Abdulrahman Ahmed | Minimax AI | Minimax algorithm implementation. |
+| Ibrahim Hany | Alpha-Beta Pruning | Alpha-Beta algorithm implementation. |
+| Elsaied Salem | Alpha-Beta Pruning | Contribution to Alpha-Beta algorithm development. |
+
+Mohammed Hany's role has two parts. He was responsible for designing and implementing
+the game engine (`game/`). In addition, across the whole project he took part in
+integrating the engine, the AI algorithms and the GUI, in reviewing and testing the
+components and the integrated application, in debugging, and in supporting the other
+members. The other components (GUI, Greedy, Minimax, Alpha-Beta) were developed by the
+members named above; the engine member did not implement them.
+
+The heuristic evaluation (square weights, mobility, disc difference) is a shared part
+of the Minimax and Alpha-Beta algorithms. It is implemented in the Minimax module and
+reused by Alpha-Beta; it is not attributed to a single member.
+
+## 19. Academic context
 
 University Artificial Intelligence course project (Othello with Greedy, Minimax and
 Alpha-Beta Pruning).
