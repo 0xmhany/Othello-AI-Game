@@ -156,8 +156,9 @@ depth-2 run gave 7 wins and 1 loss), probably because the openings differ.
 
 ## 10. Limitations
 
-- Search is plain Python without move ordering, transposition tables or iterative
-  deepening; moves at depth 4 and 5 can take several seconds in the middle game.
+- Search is plain Python without a transposition table or iterative deepening
+  (Alpha-Beta orders moves best-square-first inside the tree only); moves at depth 4
+  and 5 can take up to several seconds in the middle game.
 - The evaluation weights are hand-chosen and were not tuned.
 - The AI runs in a thread; Python's GIL still shares one core, but the GUI stayed
   responsive in the measurement above.
@@ -173,3 +174,131 @@ depth-2 run gave 7 wins and 1 loss), probably because the openings differ.
 - Larger, repeated benchmarks with statistics.
 - Undo, game saving and an AI-vs-AI demonstration mode.
 - Check the GUI on other operating systems and Python versions.
+
+## Team Organization and Individual Contributions
+
+### Team and distribution of responsibilities
+
+The project was developed by a team of six students. Work was divided along the
+architecture described in section 4: the game engine, the graphical interface, and
+the AI algorithms, with one member (or, for Alpha-Beta Pruning, two) responsible for
+each part. The parts communicate through small, fixed interfaces (the `GameManager`
+API for the engine, `get_best_move(board, player)` for every algorithm, and the
+adapter and controller on the GUI side; see `integration_contracts.md`), so members
+could develop their parts independently and bring them together afterwards.
+
+| Team Member | Role | Main Contribution |
+|---|---|---|
+| Mohammed Hany | Game Engine Development, Integration & QA | Game engine development, system integration, testing, reviewing, debugging, and team support. |
+| Mohammed Abdel Hakim | GUI Development | Graphical user interface development. |
+| Mohammed Waled | Greedy AI | Greedy algorithm implementation. |
+| Abdulrahman Ahmed | Minimax AI | Minimax algorithm implementation. |
+| Ibrahim Hany | Alpha-Beta Pruning | Alpha-Beta algorithm implementation. |
+| Elsaied Salem | Alpha-Beta Pruning | Contribution to Alpha-Beta algorithm development. |
+
+### Mohammed Hany: Game Engine Development, Integration & Quality Assurance
+
+Mohammed Hany's contribution has two distinct parts: **individual ownership of the game
+engine**, and **project-wide integration, review, testing, debugging and support** that
+involved the work of the other members.
+
+*Game engine (individual ownership).* He designed and implemented the engine in
+`game/`: board representation and initial position (`board.py`), the pure rule
+functions for legal moves, capturing in eight directions, forced passes, game end,
+score and winner (`rules.py`), and the `GameState` / `GameManager` layer that applies
+moves, advances the turn, and records move and pass history separately
+(`game_manager.py`). The engine follows the immutable-style design in which a valid
+move returns a new board and never modifies the old one, and it exposes the interface
+that the algorithms and the GUI depend on.
+
+*Integration.* He worked on bringing the engine, the three algorithms and the GUI
+together into one application: making the engine's interface fit the algorithms'
+`get_best_move(board, player)` contract and the GUI's controller, and checking that
+the parts agreed on the board representation, player identities and turn and pass
+handling. The result is the structure described in section 4 and in
+`integration_contracts.md`: the GUI never contains rules, the algorithms never use the
+game manager, and the engine does not depend on either.
+
+*Review, testing and quality assurance.* He reviewed the implementation of the
+different parts, tested components individually, and tested the integrated application
+to confirm that the parts worked correctly together. This work is reflected in the
+automated pytest suite (877 tests at the final review; see section 8) and in the final
+verification review, which checked the engine against published Othello node counts
+and an independent reference implementation, checked that Alpha-Beta returns the same
+decisions as Minimax, and exercised the GUI controller, worker thread and window
+headlessly. That review found and corrected several defects (a stale illegal-move
+message after Restart, a pass message that disappeared too early, Restart waiting
+behind an old AI search, and minor text and documentation issues) and added
+regression tests for them.
+
+*Debugging and team support.* He identified, debugged and fixed issues found during
+implementation and integration, and helped other members with technical problems in
+their own components, contributing to the stability, correctness and consistency of
+the final application.
+
+These responsibilities should be read as a combination of Game Engine Development,
+System Integration, Testing, Code Review, Debugging, Quality Assurance and Team
+Support. They do not mean that he implemented the GUI or the AI algorithms; those were
+developed by the members below, and his role with respect to them was integration,
+review, testing and support.
+
+### Mohammed Abdel Hakim: GUI Development
+
+Responsible for the graphical user interface and the interaction between the player
+and the game (`interface/`). The GUI is a PySide6 application with a main menu, game
+setup, game screen with the board, player cards and move history, a results screen,
+and pause, settings and how-to-play dialogs. It reads the game state through the GUI
+controller and runs the AI in a worker thread so that the window stays responsive.
+Full description: [GUI_README.md](GUI_README.md).
+
+### Mohammed Waled: Greedy AI Algorithm
+
+Responsible for the Greedy algorithm used at the Easy level
+(`algorithms/greedy/greedy.py`): from the legal moves of the current player it
+selects the move that flips the most discs immediately, without looking ahead.
+
+### Abdulrahman Ahmed: Minimax AI Algorithm
+
+Responsible for the Minimax algorithm used at the Medium level
+(`algorithms/minimax/minimax.py`, default depth 4): a depth-limited game-tree search
+that alternates maximising and minimising players, handles passes without consuming
+depth, and scores finished games separately from heuristic leaf evaluations.
+
+### Ibrahim Hany and Elsaied Salem: Alpha-Beta Pruning Algorithm
+
+Alpha-Beta Pruning, used at the Hard level (`algorithms/alpha_beta/alpha_beta.py`,
+default depth 5), was a joint responsibility. Ibrahim Hany was responsible for
+implementing the algorithm and Elsaied Salem contributed to its development. The
+algorithm returns the same decision as Minimax at equal depth while skipping branches
+that cannot change the result.
+
+### Heuristic evaluation
+
+The heuristic evaluation (square weights, mobility and disc difference, plus a
+separate score for finished games) is a shared component. It is implemented in the
+Minimax module and imported by Alpha-Beta, so both algorithms evaluate every position
+identically. The project files do not record an individual owner for it, so it is
+documented as shared work of the AI part of the team rather than assigned to one
+member.
+
+### Individual ownership and collaborative work
+
+| Area | Individual ownership | Collaborative work |
+|---|---|---|
+| Game engine | Mohammed Hany | Interface agreed with the AI and GUI members |
+| GUI | Mohammed Abdel Hakim | Connection to the engine and the AI through the controller and adapter |
+| Greedy, Minimax, Alpha-Beta | Mohammed Waled, Abdulrahman Ahmed, Ibrahim Hany (with Elsaied Salem) | Shared `get_best_move(board, player)` contract; shared heuristic evaluation |
+| Integration of all parts | | Mohammed Hany, with the owners of each part |
+| Testing and review | | Mohammed Hany for the integrated application; each member for their own component |
+| Documentation | | The team |
+
+### How the components were brought together
+
+1. The engine fixes the rules and the state model (`GameState`, `GameManager`).
+2. Each algorithm module takes a board and a player and returns a legal move, using
+   only the engine's pure rule functions.
+3. The GUI adapter maps each difficulty to its algorithm and reports whether it can be
+   loaded; the GUI controller is the only GUI code that calls the engine.
+4. The integrated application was then tested as a whole (all difficulties, both
+   modes, passes, pause and restart, game end), and defects found at this stage were
+   debugged and fixed together with the owners of the affected parts.
