@@ -23,6 +23,28 @@ DIRECTIONS = (
 )
 
 
+def _rays(row: int, col: int) -> tuple:
+    """Lines from a square that are long enough (2+) to capture something."""
+    rays = []
+    for row_step, col_step in DIRECTIONS:
+        ray = []
+        r, c = row + row_step, col + col_step
+        while 0 <= r < BOARD_SIZE and 0 <= c < BOARD_SIZE:
+            ray.append((r, c))
+            r, c = r + row_step, c + col_step
+        if len(ray) > 1:
+            rays.append((ray[0][0], ray[0][1], tuple(ray)))
+    return tuple(rays)
+
+
+# Computed once, so the search never repeats bounds checks.
+_SQUARES = tuple(
+    (row, col, _rays(row, col))
+    for row in range(BOARD_SIZE)
+    for col in range(BOARD_SIZE)
+)
+
+
 def _require_player(player: int) -> None:
     if type(player) is not int or player not in (BLACK, WHITE):
         raise ValueError(f"player must be BLACK (1) or WHITE (-1): {player!r}")
@@ -56,12 +78,34 @@ def _captures(board: Board, move: Move, player: int) -> list[Move]:
 
 
 def _valid_moves(board: Board, player: int) -> list[Move]:
-    return [
-        (row, col)
-        for row in range(BOARD_SIZE)
-        for col in range(BOARD_SIZE)
-        if _captures(board, (row, col), player)
-    ]
+    """Legal moves without input validation (board must already be valid)."""
+    opponent = -player
+    moves = []
+    append = moves.append
+    for row, col, rays in _SQUARES:
+        if board[row][col]:  # occupied
+            continue
+        for first_row, first_col, ray in rays:
+            if board[first_row][first_col] != opponent:
+                continue
+            for r, c in ray:
+                value = board[r][c]
+                if value != opponent:
+                    break
+            if value == player:
+                append((row, col))
+                break  # one capturing line is enough
+    return moves
+
+
+def _make_move(board: Board, move: Move, player: int) -> Board:
+    """``make_move`` without validation, for AI search on legal moves."""
+    new_board = [line[:] for line in board]
+    row, col = move
+    for r, c in _captures(board, move, player):
+        new_board[r][c] = player
+    new_board[row][col] = player
+    return new_board
 
 
 def get_flipped_discs(board: Board, move: Move, player: int) -> list[Move]:
