@@ -63,7 +63,7 @@ never re-implement them.
 ## 3. Features
 
 - Human vs AI (play Black or White) and Human vs Human.
-- Three difficulty levels: Easy (Greedy), Medium (Minimax, depth 4), Hard (Alpha-Beta, depth 5).
+- Three difficulty levels: Easy (Greedy), Medium (Minimax, depth 4), Hard (Minimax with Alpha-Beta Pruning and heuristic evaluation, depth 5).
 - Legal-move hints, last-move highlight, optional board coordinates.
 - Automatic handling of forced passes, with an on-screen message.
 - Recent-moves panel (the last five events: moves and passes).
@@ -262,7 +262,10 @@ algorithm is deterministic.
 |---|---|---|---|
 | Easy | Greedy | `algorithms/greedy/greedy.py` | none (immediate move) |
 | Medium | Minimax | `algorithms/minimax/minimax.py` | `DEFAULT_DEPTH = 4` |
-| Hard | Alpha-Beta Pruning | `algorithms/alpha_beta/alpha_beta.py` | `DEFAULT_DEPTH = 5` |
+| Hard | Minimax + Alpha-Beta Pruning + Heuristic Evaluation | `algorithms/alpha_beta/alpha_beta.py` | `DEFAULT_DEPTH = 5` |
+
+Easy chooses by immediate gain. Medium and Hard are adversarial searches that share the
+same heuristic evaluation; Hard adds Alpha-Beta pruning to search one level deeper.
 
 The mapping lives in one place: `ALGORITHMS` in `interface/ai_adapter.py`. The adapter
 imports each module and checks that it exposes a callable `get_best_move(board,
@@ -468,6 +471,11 @@ Statement coverage measured with `pytest-cov` (`game/`, `algorithms/`, `interfac
 **94 %** overall. Lowest: `interface/settings.py` 50 % (the sound effect needs an
 audio device), `interface/components/board_widget.py` 80 % (painting and hover code).
 
+### Practical testing by the team
+
+The team also successfully performed practical testing of the Windows executable and
+the GUI on a real display. This is separate from the automated audit above.
+
 ### What the audit verified, and how
 
 - **Engine rules**: perft values (`4, 12, 56, 244, 1396, 8200` at depths 1-6, also
@@ -498,13 +506,12 @@ audio device), `interface/components/board_widget.py` 80 % (painting and hover c
 Each of bugs 1-4 and the ordering change has a regression test, confirmed to fail on
 the original code.
 
-### What could not be verified
+### What the automated audit did not cover
 
-- Real display behaviour: the GUI was only run with Qt's offscreen platform (widgets
-  were rendered to images and inspected, but no physical window, mouse, keyboard
-  focus, window manager or screen-size behaviour was tested).
-- Sound output (`QSoundEffect`) — no audio device in the test environment.
-- Windows, macOS and other Python/PySide6 versions.
+- Real display behaviour: the audit ran the GUI only with Qt's offscreen platform. The
+  Windows executable and GUI were tested on a real display by the team (see above).
+- Sound output (`QSoundEffect`): no audio device in the audit environment.
+- macOS and other Python/PySide6 versions.
 
 ## 14. Performance
 
@@ -557,7 +564,7 @@ which is too few games to conclude anything.
 - Undo/redo, game saving, a scrollable full move list.
 - Persisting settings.
 - Larger, repeated benchmarks with statistics.
-- Verification on Windows/macOS and automated CI.
+- Verification on macOS and automated CI.
 
 ## 17. Existing documents in `docs/`
 
@@ -569,7 +576,7 @@ references; where they overlap with this README, the code and this README win.
 | `docs/game_engine.md` | Accurate engine API reference (one outdated sentence corrected). |
 | `docs/algorithms.md` | Accurate; the reference to a non-existent file and the description of move ordering were corrected. |
 | `docs/integration_contracts.md` | Accurate interface contract (a mention of animation corrected). |
-| `docs/project_report.md` | Original report. Its test counts (741) and Alpha-Beta timings are **superseded** by sections 13-14 above; a note at the top of its section 8 says so. |
+| `docs/project_report.md` | Academic project report. Testing results match section 13; its timings and game results are the original measurements, and section 14 above has the later audit timings. |
 
 ## 18. Team members and contributions
 
@@ -579,28 +586,26 @@ section "Team Organization and Individual Contributions".
 
 | Team Member | Role | Main Contribution |
 |---|---|---|
-| Mohammed Hany | Game Engine Development, Integration & QA | Game engine development, system integration, testing, reviewing, debugging, and team support. |
-| Mohammed Abdel Hakim | GUI Development | Graphical user interface development. |
-| Mohammed Waled | Greedy AI | Greedy algorithm implementation. |
-| Abdulrahman Ahmed | Minimax AI | Minimax algorithm implementation. |
-| Ibrahim Hany | Alpha-Beta Pruning | Alpha-Beta algorithm implementation. |
-| Elsaied Salem | Alpha-Beta Pruning | Contribution to Alpha-Beta algorithm development. |
+| Mohammed Hany | Game Engine, Integration & QA | Core game engine and game logic, board and rules implementation, move validation, disc flipping, turn management, pass handling, game termination, integration between the engine, AI, and GUI, testing, debugging, code review, and quality assurance. |
+| Mohammed Abdel Hakim | GUI Development | Graphical user interface implementation, screens, visual components, dialogs, and user interaction. |
+| Mohammed Waleed | Greedy AI Implementation | Greedy algorithm implementation, Easy difficulty, and validation of the Greedy strategy. |
+| Abdulrahman Ahmed | Minimax AI Implementation | Minimax search implementation, Medium difficulty, and validation of Minimax decision-making. |
+| Elsaied Salem | Alpha-Beta Pruning Implementation | Alpha-Beta pruning implementation, search optimization through pruning, and contribution to the Hard difficulty. |
+| Ibrahim Hany | Heuristic Evaluation & AI Performance | Heuristic evaluation, positional and strategic evaluation, AI decision quality, and performance improvements supporting the advanced difficulty. |
 
-Mohammed Hany's role has two parts. He was responsible for designing and implementing
-the game engine (`game/`). In addition, across the whole project he took part in
-integrating the engine, the AI algorithms and the GUI, in reviewing and testing the
-components and the integrated application, in debugging, and in supporting the other
-members. The other components (GUI, Greedy, Minimax, Alpha-Beta) were developed by the
-members named above; the engine member did not implement them.
+The **Hard** level is a collaborative result: it combines Elsaied Salem's Alpha-Beta
+Pruning with Ibrahim Hany's heuristic evaluation, on top of the Minimax search.
 
-The heuristic evaluation (square weights, mobility, disc difference) is a shared part
-of the Minimax and Alpha-Beta algorithms. It is implemented in the Minimax module and
-reused by Alpha-Beta; it is not attributed to a single member.
+Mohammed Hany's role has two parts. He was responsible for the core game engine
+(`game/`). In addition, across the whole project he took part in integrating the
+engine, the AI algorithms and the GUI, in reviewing, testing and debugging, and in
+quality assurance. The GUI, the AI algorithms and the heuristic evaluation are the
+responsibility of the members named above.
+
+The heuristic evaluation (square weights, mobility, disc difference) is implemented in
+the Minimax module and reused by Alpha-Beta, so both score positions identically.
 
 ## 19. Academic context
 
 University Artificial Intelligence course project (Othello with Greedy, Minimax and
 Alpha-Beta Pruning).
-
-<!-- Add team member names, roles, supervisor and course code here before submission.
-     The repository does not record them, so they were intentionally not invented. -->
