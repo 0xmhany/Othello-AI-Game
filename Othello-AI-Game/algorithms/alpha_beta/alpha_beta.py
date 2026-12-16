@@ -34,7 +34,9 @@ from algorithms.minimax.minimax import (
     _next_turn,
     final_score,
 )
-from game.rules import get_valid_moves, make_move
+import time
+
+from game.rules import _make_move as make_move, _valid_moves, get_valid_moves
 
 # Hard searches one move deeper than Medium (Minimax, depth 4) and is still
 # faster: measured on mid-game positions (see README.md, "Performance"),
@@ -48,7 +50,7 @@ def _child_value(child, mover, root_player, depth_left, alpha, beta):
     if next_player is None:  # nobody can move: game over
         return final_score(child, root_player)
     if depth_left <= 1:  # horizon reached: reuse the move list for mobility
-        other_moves = get_valid_moves(child, -next_player)
+        other_moves = _valid_moves(child, -next_player)
         if next_player == root_player:
             mobility = len(next_moves) - len(other_moves)
         else:
@@ -116,4 +118,107 @@ def get_best_move(board, player, depth=DEFAULT_DEPTH):
         value = _child_value(child, player, player, depth, best_value, float("inf"))
         if value > best_value:  # strict ">" keeps the first best move
             best_move, best_value = move, value
+    return best_move
+
+
+# ---------------------------------------------------------------------------
+# Time-limited search (what the Hard level actually runs)
+# ---------------------------------------------------------------------------
+# Iterative deepening: search 1 move ahead, then 2, then 3 ... and keep the
+# answer of the last depth that finished before the time limit. The first
+# MIN_DEPTH levels always finish (so Hard is never weaker than Medium), and
+# every level re-uses the previous best move as its first candidate, which
+# makes the cut-offs happen earlier. ``get_best_move`` above stays the exact
+# fixed-depth reference.
+
+TIME_LIMIT = 0.4  # seconds Hard may think (MIN_DEPTH always finishes)
+MIN_DEPTH = 4
+MAX_DEPTH = 10
+
+
+class _OutOfTime(Exception):
+    pass
+
+
+def _timed_child(child, mover, root_player, depth_left, alpha, beta, clock):
+    next_player, next_moves = _next_turn(child, mover)
+    if next_player is None:
+        return final_score(child, root_player)
+    if depth_left <= 1:
+        other_moves = _valid_moves(child, -next_player)
+        if next_player == root_player:
+            mobility = len(next_moves) - len(other_moves)
+        else:
+            mobility = len(other_moves) - len(next_moves)
+        return _combine(child, root_player, mobility)
+    return _timed_search(child, next_player, next_moves, root_player,
+                         depth_left - 1, alpha, beta, clock)
+
+
+def _timed_search(board, to_move, moves, root_player, depth, alpha, beta,
+                  clock):
+    clock[0] += 1
+    if not clock[0] & 63 and time.perf_counter() > clock[1]:
+        raise _OutOfTime
+    moves = _ordered(moves)
+    if to_move == root_player:
+        best = float("-inf")
+        for move in moves:
+            child = make_move(board, move, to_move)
+            value = _timed_child(child, to_move, root_player, depth,
+                                 alpha, beta, clock)
+            best = max(best, value)
+            alpha = max(alpha, best)
+            if alpha >= beta:
+                break
+        return best
+    best = float("inf")
+    for move in moves:
+        child = make_move(board, move, to_move)
+        value = _timed_child(child, to_move, root_player, depth,
+                             alpha, beta, clock)
+        best = min(best, value)
+        beta = min(beta, best)
+        if alpha >= beta:
+            break
+    return best
+
+
+def get_best_move_timed(board, player, time_limit=TIME_LIMIT,
+                        min_depth=MIN_DEPTH, max_depth=MAX_DEPTH):
+    """Best legal move for ``player``, searching as deep as the time allows.
+
+    Same rules as ``get_best_move``: ``None`` only if there is no legal move,
+    the board is never modified, ties keep the first move tried.
+    """
+    _check_depth(min_depth)
+    _check_depth(max_depth)
+    moves = get_valid_moves(board, player)  # validates board and player
+    if not moves:
+        return None
+    if len(moves) == 1:
+        return moves[0]
+
+    empties = sum(row.count(0) for row in board)
+    start = time.perf_counter()
+    best_move = moves[0]
+    order = list(moves)
+    for depth in range(1, max_depth + 1):
+        # Up to min_depth there is no deadline: that depth always finishes.
+        deadline = float("inf") if depth <= min_depth else start + time_limit
+        clock = [0, deadline]
+        try:
+            move, value = None, float("-inf")
+            for candidate in order:
+                child = make_move(board, candidate, player)
+                v = _timed_child(child, player, player, depth, value,
+                                 float("inf"), clock)
+                if v > value:
+                    move, value = candidate, v
+        except _OutOfTime:
+            break
+        best_move = move
+        order = [move] + [m for m in order if m != move]
+        if depth >= empties or time.perf_counter() - start > time_limit:
+            break  # solved to the end, or no time for one more level
     return best_move
