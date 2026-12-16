@@ -4,7 +4,9 @@
 
 A desktop Othello (Reversi) game in Python. A person plays on an 8×8 board either
 against a computer opponent (three difficulty levels, each backed by a different
-search algorithm) or against another person. The project is built as a university
+search algorithm) or against another person. The interface includes legal-move hints,
+last-move highlighting, automatic forced-pass handling, move history, pause and resume,
+restart, and results, settings, How to Play and AI Information screens. The project is built as a university
 Artificial Intelligence course project, so the priority is correct rules, clear
 architecture and understandable AI algorithms rather than production optimisation.
 
@@ -18,8 +20,8 @@ players of increasing strength on top of them, then connect everything to a GUI.
 ## 3. Objectives
 
 - Implement standard Othello rules in one place (the game engine).
-- Implement three AI algorithms: Greedy (Easy), Minimax (Medium) and Alpha-Beta
-  Pruning (Hard), sharing the same interface.
+- Implement three AI algorithms: Greedy (Easy), Minimax (Medium) and Minimax
+  with Alpha-Beta Pruning (Hard), sharing the same interface.
 - Provide a GUI for Human vs AI and Human vs Human that never duplicates rules or
   AI logic and never freezes while the AI thinks.
 - Test each layer and compare the algorithms.
@@ -58,7 +60,7 @@ move and pass histories. Details: [game_engine.md](game_engine.md).
 |---|---|---|
 | Easy | Greedy | play the move that flips the most discs now |
 | Medium | Minimax, depth 4 | search all moves and replies 4 placements deep, assume the opponent minimises the AI's value |
-| Hard | Alpha-Beta, depth 5 | same value as Minimax, skipping branches that cannot change the decision |
+| Hard | Minimax + Alpha-Beta Pruning + Heuristic Evaluation, depth 5 | same value as Minimax, skipping branches that cannot change the decision |
 
 Minimax and Alpha-Beta score leaves with the same evaluation function (square
 values, mobility, disc difference) and finished games with the same win/loss/draw
@@ -71,46 +73,47 @@ Passes never consume search depth. Full description: [algorithms.md](algorithms.
 |---|---|---|---|
 | Easy | Greedy | none | negligible |
 | Medium | Minimax | 4 | avg 2.04 s, max 3.69 s |
-| Hard | Alpha-Beta | 5 | avg 2.04 s, max 3.48 s |
+| Hard | Minimax + Alpha-Beta Pruning + Heuristic Evaluation | 5 | avg 2.04 s, max 3.48 s |
 
-Hard uses depth 5 because Alpha-Beta at depth 5 costs about the same time as Minimax
+The times above are the original measurements. In the later final audit, on a different
+set of positions and after move ordering was added, Alpha-Beta at depth 5 averaged
+0.56 s (max 0.99 s) and Minimax at depth 4 averaged 2.78 s (max 6.06 s).
+
+Hard was set to depth 5 because, in the original measurements, Alpha-Beta at depth 5 costs about the same time as Minimax
 at depth 4, while depth 6 was too slow (average 9.56 s, max 15.90 s).
 
 ## 8. Testing strategy and actual results
 
-> **Superseded figures.** The test counts and timings in sections 7-9 are the
-> original measurements. The final audit re-ran everything: the current test
-> totals and timings are in the root `README.md` ("Testing" and "Performance").
-> Notably, `tests/test_alpha_beta_stress.py` (57 tests) was missing from the table
-> below, and Alpha-Beta later gained internal move ordering, which made depth 5
-> faster than the times listed here.
-
-Command: `python -m pytest` (Python 3.12.3, PySide6 6.12.1, offscreen Qt).
+Final audit environment: Python 3.12.3, PySide6 6.12.1, pytest 9.2.0, Linux,
+Qt `offscreen`. Command: `python -m pytest`.
 
 | File | Tests | What it covers |
 |---|---|---|
 | `tests/test_board.py` | 27 | board creation, copy, validation |
 | `tests/test_rules.py` | 392 | legal moves, flipping, passes, game over, winner |
 | `tests/test_game_manager.py` | 142 | turns, history, snapshots, errors |
+| `tests/test_engine_reference.py` | 66 | perft node counts and full random games checked against an independent implementation |
 | `tests/test_agents.py` | 143 | Greedy; Minimax compared with an independent reference search and an exact end-game solver; Alpha-Beta equal to Minimax and to the reference, pruning, passes, terminal states, immutability |
-| `tests/test_gui.py` | 37 | adapter loading and error reporting, controller (Human vs Human, Human vs AI at all difficulties, stale results after restart, pause, full games), window navigation, responsiveness |
-| **Total** | **741** | |
+| `tests/test_alpha_beta_stress.py` | 58 | Alpha-Beta against an independent Minimax on random positions, passes, invalid input, move ordering |
+| `tests/test_gui.py` | 49 | adapter loading and error reporting, controller (Human vs Human, Human vs AI at all difficulties, stale results after restart, pause, full games), window navigation, dialogs, results screen, responsiveness |
+| **Total** | **877** | |
 
-**Result of the final run: 741 passed, 0 failed, 0 skipped** (161 s).
-Before integration the original project (engine + GUI + Greedy) had 649 passing
-tests and the Minimax project 670; these are separate earlier runs.
+**Result of the final run: 877 passed, 0 failed, 0 skipped.**
 
-Specific checks: Alpha-Beta chose the same move as Minimax on 144 sampled positions
-at depths 1 to 3 (and on late positions at depth 4 in the test suite); with a real
-depth-4 Minimax search in the worker thread, the Qt event loop's longest gap was
-20 ms (test asserts under 0.5 s).
+The team also successfully performed practical testing of the Windows executable and
+the GUI on a real display.
+
+Earlier checks, made before the final audit: Alpha-Beta chose the same move as Minimax
+on 144 sampled positions at depths 1 to 3 (and on late positions at depth 4 in the test
+suite); with a real depth-4 Minimax search in the worker thread, the Qt event loop's
+longest gap was 20 ms (test asserts under 0.5 s).
 
 Not covered by automated tests: real mouse clicks on a display, other operating
 systems and Python versions.
 
 ## 9. Benchmarking methodology and results
 
-All numbers below were measured in this project's environment (Python 3.12.3, one
+All numbers below are the original measurements, taken in this project's environment (Python 3.12.3, one
 machine, single run, no repetition), so they show relative behaviour, not absolute
 speed on other computers.
 
@@ -163,12 +166,12 @@ depth-2 run gave 7 wins and 1 loss), probably because the openings differ.
 - The AI runs in a thread; Python's GIL still shares one core, but the GUI stayed
   responsive in the measurement above.
 - No undo, saved games, custom positions or timers.
-- GUI tested headless only; the Inter font is not bundled.
+- Automated GUI tests run headless only; the Inter font is not bundled.
 - Benchmarks are small single runs on one machine.
 
 ## 11. Future improvements
 
-- Move ordering (corners first) and a transposition table to deepen Hard.
+- Better move ordering and a transposition table to deepen Hard.
 - Tune the evaluation weights by self-play; add stability and frontier terms.
 - An exact end-game solver for the last empty squares.
 - Larger, repeated benchmarks with statistics.
@@ -181,22 +184,22 @@ depth-2 run gave 7 wins and 1 loss), probably because the openings differ.
 
 The project was developed by a team of six students. Work was divided along the
 architecture described in section 4: the game engine, the graphical interface, and
-the AI algorithms, with one member (or, for Alpha-Beta Pruning, two) responsible for
-each part. The parts communicate through small, fixed interfaces (the `GameManager`
+the AI algorithms, with a clearly defined
+responsibility for each member. The parts communicate through small, fixed interfaces (the `GameManager`
 API for the engine, `get_best_move(board, player)` for every algorithm, and the
 adapter and controller on the GUI side; see `integration_contracts.md`), so members
 could develop their parts independently and bring them together afterwards.
 
 | Team Member | Role | Main Contribution |
 |---|---|---|
-| Mohammed Hany | Game Engine Development, Integration & QA | Game engine development, system integration, testing, reviewing, debugging, and team support. |
-| Mohammed Abdel Hakim | GUI Development | Graphical user interface development. |
-| Mohammed Waled | Greedy AI | Greedy algorithm implementation. |
-| Abdulrahman Ahmed | Minimax AI | Minimax algorithm implementation. |
-| Ibrahim Hany | Alpha-Beta Pruning | Alpha-Beta algorithm implementation. |
-| Elsaied Salem | Alpha-Beta Pruning | Contribution to Alpha-Beta algorithm development. |
+| Mohammed Hany | Game Engine, Integration & QA | Core game engine and game logic, board and rules implementation, move validation, disc flipping, turn management, pass handling, game termination, integration between the engine, AI, and GUI, testing, debugging, code review, and quality assurance. |
+| Mohammed Abdel Hakim | GUI Development | Graphical user interface implementation, screens, visual components, dialogs, and user interaction. |
+| Mohammed Waleed | Greedy AI Implementation | Greedy algorithm implementation, Easy difficulty, and validation of the Greedy strategy. |
+| Abdulrahman Ahmed | Minimax AI Implementation | Minimax search implementation, Medium difficulty, and validation of Minimax decision-making. |
+| Elsaied Salem | Alpha-Beta Pruning Implementation | Alpha-Beta pruning implementation, search optimization through pruning, and contribution to the Hard difficulty. |
+| Ibrahim Hany | Heuristic Evaluation & AI Performance | Heuristic evaluation, positional and strategic evaluation, AI decision quality, and performance improvements supporting the advanced difficulty. |
 
-### Mohammed Hany: Game Engine Development, Integration & Quality Assurance
+### Mohammed Hany: Game Engine, Integration & QA
 
 Mohammed Hany's contribution has two distinct parts: **individual ownership of the game
 engine**, and **project-wide integration, review, testing, debugging and support** that
@@ -238,8 +241,8 @@ the final application.
 
 These responsibilities should be read as a combination of Game Engine Development,
 System Integration, Testing, Code Review, Debugging, Quality Assurance and Team
-Support. They do not mean that he implemented the GUI or the AI algorithms; those were
-developed by the members below, and his role with respect to them was integration,
+Support. The GUI, the AI algorithms and the heuristic evaluation were the responsibility of
+the members below, and his role with respect to them was integration,
 review, testing and support.
 
 ### Mohammed Abdel Hakim: GUI Development
@@ -251,35 +254,41 @@ and pause, settings and how-to-play dialogs. It reads the game state through the
 controller and runs the AI in a worker thread so that the window stays responsive.
 Full description: [GUI_README.md](GUI_README.md).
 
-### Mohammed Waled: Greedy AI Algorithm
+### Mohammed Waleed: Greedy AI Implementation
 
 Responsible for the Greedy algorithm used at the Easy level
 (`algorithms/greedy/greedy.py`): from the legal moves of the current player it
-selects the move that flips the most discs immediately, without looking ahead.
+selects the move that flips the most discs immediately, without looking ahead. He was also
+responsible for validating the Greedy strategy.
 
-### Abdulrahman Ahmed: Minimax AI Algorithm
+### Abdulrahman Ahmed: Minimax AI Implementation
 
 Responsible for the Minimax algorithm used at the Medium level
 (`algorithms/minimax/minimax.py`, default depth 4): a depth-limited game-tree search
 that alternates maximising and minimising players, handles passes without consuming
-depth, and scores finished games separately from heuristic leaf evaluations.
+depth, and scores finished games separately from heuristic leaf evaluations. He was also responsible for validating Minimax
+decision-making.
 
-### Ibrahim Hany and Elsaied Salem: Alpha-Beta Pruning Algorithm
+### Elsaied Salem: Alpha-Beta Pruning Implementation
 
-Alpha-Beta Pruning, used at the Hard level (`algorithms/alpha_beta/alpha_beta.py`,
-default depth 5), was a joint responsibility. Ibrahim Hany was responsible for
-implementing the algorithm and Elsaied Salem contributed to its development. The
-algorithm returns the same decision as Minimax at equal depth while skipping branches
-that cannot change the result.
+Responsible for Alpha-Beta Pruning (`algorithms/alpha_beta/alpha_beta.py`, default
+depth 5) and for search optimisation through pruning. The algorithm returns the same
+decision as Minimax at equal depth while skipping branches that cannot change the
+result.
 
-### Heuristic evaluation
+### Ibrahim Hany: Heuristic Evaluation & AI Performance
 
-The heuristic evaluation (square weights, mobility and disc difference, plus a
-separate score for finished games) is a shared component. It is implemented in the
-Minimax module and imported by Alpha-Beta, so both algorithms evaluate every position
-identically. The project files do not record an individual owner for it, so it is
-documented as shared work of the AI part of the team rather than assigned to one
-member.
+Responsible for the heuristic evaluation (square weights, mobility and disc
+difference), covering positional and strategic assessment, AI decision quality and
+performance improvements supporting the advanced difficulty. The evaluation is
+implemented in the Minimax module and imported by Alpha-Beta, so both algorithms
+evaluate every position identically.
+
+### The Hard difficulty
+
+The Hard level is a collaborative result. It combines Alpha-Beta Pruning (Elsaied
+Salem), which makes the deeper search affordable, with Heuristic Evaluation (Ibrahim
+Hany), which judges the positions that the search reaches.
 
 ### Individual ownership and collaborative work
 
@@ -287,7 +296,8 @@ member.
 |---|---|---|
 | Game engine | Mohammed Hany | Interface agreed with the AI and GUI members |
 | GUI | Mohammed Abdel Hakim | Connection to the engine and the AI through the controller and adapter |
-| Greedy, Minimax, Alpha-Beta | Mohammed Waled, Abdulrahman Ahmed, Ibrahim Hany (with Elsaied Salem) | Shared `get_best_move(board, player)` contract; shared heuristic evaluation |
+| Greedy, Minimax, Alpha-Beta | Mohammed Waleed, Abdulrahman Ahmed, Elsaied Salem | Shared `get_best_move(board, player)` contract |
+| Heuristic evaluation | Ibrahim Hany | Shared by Minimax and Alpha-Beta; combined with pruning in the Hard level |
 | Integration of all parts | | Mohammed Hany, with the owners of each part |
 | Testing and review | | Mohammed Hany for the integrated application; each member for their own component |
 | Documentation | | The team |
