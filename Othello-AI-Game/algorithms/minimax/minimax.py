@@ -28,17 +28,18 @@ from dataclasses import dataclass, field
 
 from game.board import BLACK, BOARD_SIZE, EMPTY, WHITE
 from game.rules import (
+    _make_move as make_move,
+    _valid_moves,
     get_next_player,
     get_score,
     get_valid_moves,
-    make_move,
 )
 
 # ---------------------------------------------------------------------------
 # Settings
 # ---------------------------------------------------------------------------
 
-DEFAULT_DEPTH = 4  # about 1 second per move on average (measure on your PC)
+DEFAULT_DEPTH = 4  # about 2-3 seconds per mid-game move (measure on your PC)
 
 # Value of every square. Corners can never be flipped (very good); the squares
 # next to a corner give the corner to the opponent (bad); edges are good.
@@ -91,16 +92,19 @@ def positional_score(board, player):
     The rule only looks at colours, so BLACK and WHITE are treated the same.
     """
     total = 0
-    for row in range(BOARD_SIZE):
-        for col in range(BOARD_SIZE):
-            cell = board[row][col]
-            if cell == EMPTY:
-                continue
-            weight = POSITION_WEIGHTS[row][col]
-            corner = _NEIGHBOUR_CORNER.get((row, col))
-            if corner is not None and board[corner[0]][corner[1]] == cell:
-                weight = TAKEN_CORNER_NEIGHBOUR_WEIGHT
-            total += weight * (1 if cell == player else -1)
+    for weights, line in zip(POSITION_WEIGHTS, board):
+        for weight, cell in zip(weights, line):
+            if cell:
+                total += weight if cell == player else -weight
+    # Neighbours of a taken corner use TAKEN_CORNER_NEIGHBOUR_WEIGHT instead.
+    for (corner_row, corner_col), squares in CORNER_NEIGHBOURS.items():
+        owner = board[corner_row][corner_col]
+        if owner:
+            sign = 1 if owner == player else -1
+            for row, col in squares:
+                if board[row][col] == owner:
+                    total += sign * (TAKEN_CORNER_NEIGHBOUR_WEIGHT
+                                     - POSITION_WEIGHTS[row][col])
     return total
 
 
@@ -127,7 +131,11 @@ def final_score(board, player):
 
 def _combine(board, player, mobility):
     """Position + mobility + disc parts, given the mobility difference."""
-    score = get_score(board)
+    black = white = 0
+    for row in board:
+        black += row.count(BLACK)
+        white += row.count(WHITE)
+    score = {BLACK: black, WHITE: white}
     discs = score[player] - score[-player]
     filled = score[BLACK] + score[WHITE]
     disc_factor = DISC_WEIGHT * filled / (BOARD_SIZE * BOARD_SIZE)
@@ -168,10 +176,10 @@ def _next_turn(board, mover):
     move list so the caller does not have to generate it a second time.
     """
     opponent = -mover
-    moves = get_valid_moves(board, opponent)
+    moves = _valid_moves(board, opponent)
     if moves:
         return opponent, moves
-    moves = get_valid_moves(board, mover)
+    moves = _valid_moves(board, mover)
     if moves:
         return mover, moves
     return None, []
@@ -186,7 +194,7 @@ def _child_value(child, mover, root_player, depth_left):
     if next_player is None:  # nobody can move: game over
         return final_score(child, root_player)
     if depth_left <= 1:  # horizon reached: reuse the move list for mobility
-        other_moves = get_valid_moves(child, -next_player)
+        other_moves = _valid_moves(child, -next_player)
         if next_player == root_player:
             mobility = len(next_moves) - len(other_moves)
         else:
@@ -229,6 +237,70 @@ def get_best_move(board, player, depth=DEFAULT_DEPTH):
         child = make_move(board, move, player)
         value = _child_value(child, player, player, depth)
         if value > best_value:  # strict ">" keeps the first best move
+            best_move, best_value = move, value
+    return best_move
+
+
+# ---------------------------------------------------------------------------
+# Minimax with pruning (what the Medium level actually runs)
+# ---------------------------------------------------------------------------
+# Same tree, same move order and same values as ``get_best_move`` above, but
+# branches that cannot change the decision are skipped. Unlike Alpha-Beta
+# (Hard) it does NOT reorder moves, so it plays exactly the move plain Minimax
+# plays, only faster. ``get_best_move`` stays the pure, unpruned reference.
+
+def _pruned_child_value(child, mover, root_player, depth_left, alpha, beta):
+    next_player, next_moves = _next_turn(child, mover)
+    if next_player is None:
+        return final_score(child, root_player)
+    if depth_left <= 1:
+        other_moves = _valid_moves(child, -next_player)
+        if next_player == root_player:
+            mobility = len(next_moves) - len(other_moves)
+        else:
+            mobility = len(other_moves) - len(next_moves)
+        return _combine(child, root_player, mobility)
+    return _pruned_search(child, next_player, next_moves, root_player,
+                          depth_left - 1, alpha, beta)
+
+
+def _pruned_search(board, to_move, moves, root_player, depth, alpha, beta):
+    if to_move == root_player:
+        best = float("-inf")
+        for move in moves:
+            child = make_move(board, move, to_move)
+            value = _pruned_child_value(child, to_move, root_player, depth,
+                                        alpha, beta)
+            best = max(best, value)
+            alpha = max(alpha, best)
+            if alpha >= beta:
+                break
+        return best
+    best = float("inf")
+    for move in moves:
+        child = make_move(board, move, to_move)
+        value = _pruned_child_value(child, to_move, root_player, depth,
+                                    alpha, beta)
+        best = min(best, value)
+        beta = min(beta, best)
+        if alpha >= beta:
+            break
+    return best
+
+
+def get_best_move_pruned(board, player, depth=DEFAULT_DEPTH):
+    """Same result as ``get_best_move``, found faster (used by Medium)."""
+    _check_depth(depth)
+    moves = get_valid_moves(board, player)  # validates board and player
+    if not moves:
+        return None
+
+    best_move, best_value = None, float("-inf")
+    for move in moves:
+        child = make_move(board, move, player)
+        value = _pruned_child_value(child, player, player, depth,
+                                    best_value, float("inf"))
+        if value > best_value:
             best_move, best_value = move, value
     return best_move
 
