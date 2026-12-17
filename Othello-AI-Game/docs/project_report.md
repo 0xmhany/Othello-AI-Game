@@ -272,7 +272,7 @@ decision-making.
 ### Elsaied Salem: Alpha-Beta Pruning Implementation
 
 Responsible for Alpha-Beta Pruning (`algorithms/alpha_beta/alpha_beta.py`, default
-depth 5) and for search optimisation through pruning. The algorithm returns the same
+depth 6) and for search optimisation through pruning. The algorithm returns the same
 decision as Minimax at equal depth while skipping branches that cannot change the
 result.
 
